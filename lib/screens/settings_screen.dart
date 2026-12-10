@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 
 import '../data/database_helper.dart';
 import '../models/app_settings.dart';
 import '../models/receipt.dart';
 import '../services/receipt_builder.dart';
 import '../services/thermal_printer.dart';
-import '../utils/format.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -22,11 +23,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _storeNameController = TextEditingController();
   final TextEditingController _storeAddressController = TextEditingController();
   final TextEditingController _storePhoneController = TextEditingController();
-  final TextEditingController _ipController = TextEditingController();
-  final TextEditingController _portController = TextEditingController(text: '9100');
 
+  String _printerMac = '';
+  String _printerName = '';
   bool _ready = false;
   bool _saving = false;
+  bool _scanning = false;
   String _lastReceiptNo = '000000';
 
   @override
@@ -40,8 +42,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _storeNameController.dispose();
     _storeAddressController.dispose();
     _storePhoneController.dispose();
-    _ipController.dispose();
-    _portController.dispose();
     super.dispose();
   }
 
@@ -53,29 +53,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _storeNameController.text = settings.storeName;
       _storeAddressController.text = settings.storeAddress;
       _storePhoneController.text = settings.storePhone;
-      _ipController.text = settings.printerIp;
-      _portController.text = settings.printerPort.toString();
+      _printerMac = settings.printerMac;
+      _printerName = settings.printerName;
       _lastReceiptNo = last;
       _ready = true;
     });
   }
 
-  Future<void> _save() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-
-    final port = int.tryParse(_portController.text) ?? 9100;
-    if (port < 1 || port > 65535) {
-      _showMessage('Port printer harus antara 1 dan 65535.', error: true);
-      return;
-    }
-
-    final settings = AppSettings(
+  AppSettings _settingsFromForm({String? printerMac, String? printerName}) {
+    return AppSettings(
       storeName: _storeNameController.text.trim(),
       storeAddress: _storeAddressController.text.trim(),
       storePhone: _storePhoneController.text.trim(),
-      printerIp: _ipController.text.trim(),
-      printerPort: port,
+      printerMac: printerMac ?? _printerMac,
+      printerName: printerName ?? _printerName,
     );
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final settings = _settingsFromForm();
 
     setState(() => _saving = true);
     try {
@@ -90,9 +88,144 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _savePrinter(String mac, String name) async {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      _showMessage('Perbaiki form sebelum memilih printer.', error: true);
+      return;
+    }
+
+    try {
+      final settings = _settingsFromForm(
+        printerMac: mac,
+        printerName: name,
+      );
+      await _db.writeSettings(settings);
+      if (!mounted) return;
+      setState(() {
+        _printerMac = mac;
+        _printerName = name;
+      });
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Gagal menyimpan pilihan printer: $error', error: true);
+      }
+    }
+  }
+
+  Future<void> _pickPrinter() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
+
+    try {
+      if (!await PrintBluetoothThermal.bluetoothEnabled) {
+        if (!mounted) return;
+        _showMessage(
+          'Bluetooth belum aktif. Nyalakan Bluetooth di HP, lalu coba lagi.',
+          error: true,
+        );
+        return;
+      }
+
+      if (!await PrintBluetoothThermal.isPermissionBluetoothGranted) {
+        final statuses = await [
+          Permission.bluetoothConnect,
+          Permission.bluetoothScan,
+        ].request();
+        final granted = statuses.values.every((status) => status.isGranted);
+        if (!granted) {
+          if (!mounted) return;
+          _showMessage(
+            'Izin Bluetooth diperlukan untuk memeriksa perangkat.',
+            error: true,
+          );
+          await openAppSettings();
+          return;
+        }
+      }
+
+      final devices = await PrintBluetoothThermal.pairedBluetooths;
+      final paired = devices.whereType<BluetoothInfo>().toList();
+      if (!mounted) return;
+
+      if (paired.isEmpty) {
+        await _showNoPrinterDialog();
+        return;
+      }
+
+      final selected = await showDialog<BluetoothInfo>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Pilih Printer Bluetooth'),
+          content: SizedBox(
+            width: 420,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: paired.length,
+              itemBuilder: (context, index) {
+                final device = paired[index];
+                return ListTile(
+                  leading: const Icon(Icons.print),
+                  title: Text(
+                    device.name.isEmpty ? 'Printer Bluetooth' : device.name,
+                  ),
+                  subtitle: Text(device.macAdress),
+                  onTap: () => Navigator.pop(context, device),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+          ],
+        ),
+      );
+
+      if (selected == null || !mounted) return;
+      await _savePrinter(
+        selected.macAdress,
+        selected.name.isEmpty ? 'Printer Bluetooth' : selected.name,
+      );
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Gagal membaca perangkat Bluetooth: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
+    }
+  }
+
+  Future<void> _showNoPrinterDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Printer Tidak Ditemukan'),
+        content: const Text(
+          'Pastikan printer GP-58N sudah dipasang (pair) di pengaturan '
+          'Bluetooth HP. Setelah terpair, kembali ke aplikasi dan tekan '
+          'Scan / Pilih Printer lagi.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Mengerti'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _printExample() async {
     final settings = await _db.readSettings();
     if (!mounted) return;
+
+    if (settings.printerMac.trim().isEmpty) {
+      _showMessage('Pilih printer Bluetooth di halaman Pengaturan.', error: true);
+      return;
+    }
 
     final receipt = Receipt(
       receiptNo: '020123',
@@ -111,8 +244,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final bytes = await ReceiptBuilder.build(receipt);
     final result = await ThermalPrinter.printBytes(
       bytes,
-      settings.printerIp,
-      settings.printerPort,
+      settings.printerMac,
+      printerName: settings.printerName,
     );
     if (!mounted) return;
     _showMessage(result.message, error: !result.success);
@@ -212,29 +345,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
             _section(
-              title: 'Printer Thermal WiFi',
-              icon: Icons.print,
+              title: 'Printer Thermal Bluetooth',
+              icon: Icons.bluetooth,
               children: [
-                TextFormField(
-                  controller: _ipController,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'IP Printer',
-                    hintText: '192.168.1.100',
-                    border: OutlineInputBorder(),
-                    helperText: 'Printer menerima ESC/POS melalui TCP port 9100.',
+                Text(
+                  _printerMac.isEmpty
+                      ? 'Belum ada printer Bluetooth terpilih.'
+                      : 'Printer: '
+                          '${_printerName.isEmpty ? 'Printer' : _printerName}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                if (!_printerMac.isEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 4),
+                      Text(
+                        'MAC: ${_printerMac}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _scanning || _saving ? null : _pickPrinter,
+                    icon: _scanning
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.bluetooth),
+                    label: Text(
+                      _scanning ? 'Mencari perangkat...' : 'Scan / Pilih Printer',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _portController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: 'Port',
-                    border: OutlineInputBorder(),
-                  ),
+                Text(
+                  'Pastikan printer GP-58N sudah dipasang (pair) di pengaturan '
+                  'Bluetooth HP. Aplikasi menampilkan perangkat Bluetooth yang '
+                  'sudah terpair; setelah dipasang, tekan Scan / Pilih Printer '
+                  'dan pilih printer yang tersedia.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
@@ -269,7 +424,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             const SizedBox(height: 12),
             OutlinedButton.icon(
-              onPressed: _saving ? null : _printExample,
+              onPressed: _saving || _scanning ? null : _printExample,
               icon: const Icon(Icons.print),
               label: const Text('Cetak contoh struk'),
             ),

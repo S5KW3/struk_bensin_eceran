@@ -14,10 +14,14 @@ beserta riwayat transaksi di SQLite dan fitur cetak ulang (reprint).
 - Grade dropdown PERTALITE/PERTAMAX/DEX atau pilihan "Lainnya..." untuk input manual.
 - Simpan transaksi beserta snapshot header toko saat itu ke SQLite.
 - Cetak ulang (reprint) dari riwayat dengan format dan data transaksi yang sama.
-- Printer thermal WiFi/Ethernet melalui TCP port 9100 dan protokol ESC/POS,
-  memakai `esc_pos_utils_plus` dengan `Generator.row()` untuk baris tabel.
+- Printer thermal Bluetooth (misalnya Gprinter GP-58N) melalui package
+  `print_bluetooth_thermal`, memakai `esc_pos_utils_plus` dengan
+  `Generator.row()` untuk baris tabel di kertas 58 mm.
+  Catatan: `esc_pos_utils_plus` memakai grid 12 kolom; lebar 5 + 7 setara
+  proporsi 12/20 karakter pada kertas 58 mm.
 - Contoh struk cetak cepat dari halaman Pengaturan.
-- Unit test untuk kalkulasi volume, nomor receipt, dan format teks struk.
+- Unit test untuk kalkulasi volume, nomor receipt, format teks struk,
+  dan lebar kolom 58 mm.
 
 ## Menjalankan
 
@@ -42,15 +46,21 @@ APK hasilnya ada di:
 
 ## Setup printer
 
-1. Masukkan IP printer thermal WiFi di **Pengaturan → Printer Thermal WiFi**
-   (default port 9100).
-2. Tekan **Cetak contoh struk** untuk menguji koneksi.
-3. Isi formulir lalu tekan **Cetak & Simpan Struk**.
+1. Pasangkan printer GP-58N di pengaturan Bluetooth HP (pairing).
+2. Buka **Pengaturan → Printer Thermal Bluetooth → Scan / Pilih Printer**.
+3. Pilih printer dari daftar perangkat yang sudah terpair. Aplikasi menyimpan
+   nama dan MAC printer.
+4. Tekan **Cetak contoh struk** untuk menguji koneksi.
+5. Isi formulir lalu tekan **Cetak & Simpan Struk**.
 
-Printer perlu mendukung ESC/POS dan kertas 80 mm. Aplikasi mengirim byte
-ESC/POS langsung ke printer melalui socket TCP, jadi printer harus berada di
-jaringan yang sama dengan perangkat. Cetak Bluetooth/USB belum disertakan;
-untuk itu diperlukan plugin printer tambahan.
+Printer perlu mendukung ESC/POS dan kertas 58 mm. Pada Android, aplikasi
+menampilkan perangkat Bluetooth yang sudah terpair; printer yang belum
+dipasang harus dipasang lebih dulu di pengaturan Bluetooth HP. Aplikasi
+tidak lagi memakai koneksi TCP/IP atau permission `INTERNET`.
+
+Permission Bluetooth yang digunakan: `BLUETOOTH_CONNECT` dan
+`BLUETOOTH_SCAN` untuk Android 12+, serta `BLUETOOTH`/`BLUETOOTH_ADMIN`
+untuk versi Android lebih lama. Izin dialihkan saat pertama kali scan.
 
 ## Riwayat dan reprint
 
@@ -95,6 +105,7 @@ test/
   calculation_test.dart
   receipt_no_test.dart
   receipt_text_test.dart
+  receipt_layout_test.dart
 .github/workflows/build.yml
 android/          (project Android Flutter)
 ```

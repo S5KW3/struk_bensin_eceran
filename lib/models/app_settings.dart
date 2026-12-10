@@ -3,23 +3,23 @@ class AppSettings {
     this.storeName = 'SPBU MINI 47-42100',
     this.storeAddress = 'Jl. Ahmad Yani km 3\nBalaraja',
     this.storePhone = '083190009000',
-    this.printerIp = '',
-    this.printerPort = 9100,
+    this.printerMac = '',
+    this.printerName = '',
   });
 
   final String storeName;
   final String storeAddress;
   final String storePhone;
-  final String printerIp;
-  final int printerPort;
+  final String printerMac;
+  final String printerName;
 
   factory AppSettings.fromMap(Map<String, String> map) {
     return AppSettings(
       storeName: map['store_name'] ?? '',
       storeAddress: map['store_address'] ?? '',
       storePhone: map['store_phone'] ?? '',
-      printerIp: map['printer_ip'] ?? '',
-      printerPort: int.tryParse(map['printer_port'] ?? '') ?? 9100,
+      printerMac: map['printer_mac'] ?? '',
+      printerName: map['printer_name'] ?? '',
     );
   }
 
@@ -27,15 +27,15 @@ class AppSettings {
     String? storeName,
     String? storeAddress,
     String? storePhone,
-    String? printerIp,
-    int? printerPort,
+    String? printerMac,
+    String? printerName,
   }) {
     return AppSettings(
       storeName: storeName ?? this.storeName,
       storeAddress: storeAddress ?? this.storeAddress,
       storePhone: storePhone ?? this.storePhone,
-      printerIp: printerIp ?? this.printerIp,
-      printerPort: printerPort ?? this.printerPort,
+      printerMac: printerMac ?? this.printerMac,
+      printerName: printerName ?? this.printerName,
     );
   }
 
@@ -44,8 +44,8 @@ class AppSettings {
       'store_name': storeName,
       'store_address': storeAddress,
       'store_phone': storePhone,
-      'printer_ip': printerIp,
-      'printer_port': printerPort.toString(),
+      'printer_mac': printerMac,
+      'printer_name': printerName,
     };
   }
 }

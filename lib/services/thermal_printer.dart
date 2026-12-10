@@ -1,5 +1,4 @@
-import 'dart:async';
-import 'dart:io';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 
 class PrintResult {
   const PrintResult({required this.success, required this.message});
@@ -13,48 +12,49 @@ class ThermalPrinter {
 
   static Future<PrintResult> printBytes(
     List<int> bytes,
-    String host,
-    int port,
-  ) async {
-    final address = host.trim();
-    if (address.isEmpty) {
+    String macAddress, {
+    String? printerName,
+  }) async {
+    final mac = macAddress.trim();
+    final label = printerName != null && printerName.trim().isNotEmpty
+        ? printerName.trim()
+        : mac;
+
+    if (mac.isEmpty) {
       return const PrintResult(
         success: false,
-        message: 'IP printer belum diisi di pengaturan.',
+        message: 'Pilih printer Bluetooth di halaman Pengaturan.',
       );
     }
 
-    final portNumber = port > 0 ? port : 9100;
-    Socket? socket;
-
     try {
-      socket = await Socket.connect(
-        address,
-        portNumber,
-        timeout: const Duration(seconds: 5),
-      );
-      socket.add(bytes);
-      await socket.flush();
-      await socket.close();
-      await socket.done;
+      final connected = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
+      if (!connected) {
+        return PrintResult(
+          success: false,
+          message:
+              'Gagal menyambung ke printer $label. Pastikan printer menyala '
+              'dan sudah terpair.',
+        );
+      }
+
+      final success = await PrintBluetoothThermal.writeBytes(bytes);
+      if (success != true) {
+        return PrintResult(
+          success: false,
+          message: 'Gagal mengirim data ke printer $label. Coba hubungkan ulang.',
+        );
+      }
+
       return PrintResult(
         success: true,
-        message: 'Struk dikirim ke printer $address:$portNumber.',
-      );
-    } on SocketException catch (error) {
-      return PrintResult(
-        success: false,
-        message: 'Tidak bisa terhubung ke printer: ${error.message}',
-      );
-    } on TimeoutException catch (error) {
-      return PrintResult(
-        success: false,
-        message: 'Koneksi printer timeout: ${error.message}',
+        message: 'Struk dikirim ke printer $label.',
       );
     } catch (error) {
-      return PrintResult(success: false, message: 'Gagal mencetak: $error');
-    } finally {
-      socket?.destroy();
+      return PrintResult(
+        success: false,
+        message: 'Gagal mencetak ke printer $label: $error',
+      );
     }
   }
 }

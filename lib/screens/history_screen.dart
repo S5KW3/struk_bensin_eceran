@@ -34,16 +34,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final settings = await DatabaseHelper.instance.readSettings();
     if (!mounted) return;
 
-    if (settings.printerIp.trim().isEmpty) {
-      _showMessage('IP printer belum diisi. Silakan buka Pengaturan.', error: true);
+    if (settings.printerMac.trim().isEmpty) {
+      _showMessage(
+        'Printer Bluetooth belum dipilih. Silakan buka Pengaturan.',
+        error: true,
+      );
       return;
     }
 
     final bytes = await ReceiptBuilder.build(receipt);
     final result = await ThermalPrinter.printBytes(
       bytes,
-      settings.printerIp,
-      settings.printerPort,
+      settings.printerMac,
+      printerName: settings.printerName,
     );
     if (!mounted) return;
     _showMessage(result.message, error: !result.success);

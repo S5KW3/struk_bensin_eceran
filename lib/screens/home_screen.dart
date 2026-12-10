@@ -238,8 +238,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final bytes = await ReceiptBuilder.build(receipt);
       final result = await ThermalPrinter.printBytes(
         bytes,
-        settings.printerIp,
-        settings.printerPort,
+        settings.printerMac,
+        printerName: settings.printerName,
       );
 
       if (!mounted) return;
