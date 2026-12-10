@@ -69,9 +69,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
 
     if (confirmed != true) return;
-    if (receipt.id == null) return;
+    final id = receipt.id;
+    if (id == null) return;
 
-    await DatabaseHelper.instance.deleteReceipt(receipt.id);
+    await DatabaseHelper.instance.deleteReceipt(id);
     if (!mounted) return;
 
     _showMessage('Transaksi dihapus.');
@@ -121,9 +122,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
           final receipts = snapshot.data ?? const <Receipt>[];
           if (receipts.isEmpty) {
-            return Center(
+            return const Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

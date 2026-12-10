@@ -561,7 +561,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   onChanged: (_) => setState(() {}),
                   validator: (value) {
-                    if (_intFrom(value) <= 0) {
+                    if (_intFrom(value ?? '') <= 0) {
                       return 'Harga per liter harus lebih dari 0';
                     }
                     return null;
@@ -579,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   onChanged: (_) => setState(() {}),
                   validator: (value) {
-                    if (_intFrom(value) <= 0) {
+                    if (_intFrom(value ?? '') <= 0) {
                       return 'Nominal harus lebih dari 0';
                     }
                     return null;
