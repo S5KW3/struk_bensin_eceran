@@ -128,11 +128,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.receipt_long, size: 64),
-                    const SizedBox(height: 12),
-                    const Text('Belum ada transaksi.'),
-                    const SizedBox(height: 4),
-                    const Text(
+                    Icon(Icons.receipt_long, size: 64),
+                    SizedBox(height: 12),
+                    Text('Belum ada transaksi.'),
+                    SizedBox(height: 4),
+                    Text(
                       'Transaksi yang dicetak akan tersimpan di sini.',
                       textAlign: TextAlign.center,
                     ),

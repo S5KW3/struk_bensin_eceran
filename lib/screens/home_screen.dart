@@ -502,6 +502,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  // ignore: deprecated_member_use
                   value: _isCustomGrade ? '__other__' : _selectedGrade,
                   decoration: const InputDecoration(
                     labelText: 'Grade',
