@@ -6,6 +6,7 @@ import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import '../data/database_helper.dart';
 import '../models/app_settings.dart';
 import '../models/receipt.dart';
+import '../utils/format.dart';
 import '../services/receipt_builder.dart';
 import '../services/thermal_printer.dart';
 
@@ -355,13 +356,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           '${_printerName.isEmpty ? 'Printer' : _printerName}',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
-                if (!_printerMac.isEmpty)
+                if (_printerMac.isNotEmpty)
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 4),
                       Text(
-                        'MAC: ${_printerMac}',
+                        'MAC: $_printerMac',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
