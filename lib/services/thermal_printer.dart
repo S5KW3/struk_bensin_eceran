@@ -34,6 +34,7 @@ class ThermalPrinter {
         timeout: const Duration(seconds: 5),
       );
       socket.add(bytes);
+      await socket.flush();
       await socket.close();
       await socket.done;
       return PrintResult(

@@ -37,56 +37,11 @@ class ReceiptBuilder {
     add(generator.text('Receipt No. : ${receipt.receiptNo}'));
     add(generator.text('-' * 32));
 
-    add(
-      generator.row([
-        PosColumn(text: 'Pump No.', width: 12),
-        PosColumn(
-          text: receipt.pumpNo,
-          width: 12,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]),
-    );
-    add(
-      generator.row([
-        PosColumn(text: 'Grade', width: 12),
-        PosColumn(
-          text: receipt.grade,
-          width: 12,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]),
-    );
-    add(
-      generator.row([
-        PosColumn(text: 'Volume', width: 12),
-        PosColumn(
-          text: formatVolume(receipt.volume),
-          width: 12,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]),
-    );
-    add(
-      generator.row([
-        PosColumn(text: 'Unit Price', width: 12),
-        PosColumn(
-          text: '${receipt.unitPrice}',
-          width: 12,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]),
-    );
-    add(
-      generator.row([
-        PosColumn(text: 'Amount', width: 12),
-        PosColumn(
-          text: '${receipt.amount}',
-          width: 12,
-          styles: const PosStyles(align: PosAlign.right),
-        ),
-      ]),
-    );
+    add(_row(generator, 'Pump No.', receipt.pumpNo));
+    add(_row(generator, 'Grade', receipt.grade));
+    add(_row(generator, 'Volume', formatVolume(receipt.volume)));
+    add(_row(generator, 'Unit Price', '${receipt.unitPrice}'));
+    add(_row(generator, 'Amount', '${receipt.amount}'));
 
     add(generator.text('-' * 32));
     add(generator.text('Vehicle No. ${receipt.vehicleDisplay}'));
@@ -100,6 +55,13 @@ class ReceiptBuilder {
     add(generator.cut());
 
     return bytes;
+  }
+
+  static List<int> _row(Generator generator, String label, String value) {
+    return generator.row([
+      PosColumn(text: label, width: 12),
+      PosColumn(text: value, width: 20),
+    ]);
   }
 
   static void _addCentered(
