@@ -1,0 +1,137 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+import '../models/app_settings.dart';
+import '../models/receipt.dart';
+
+class DatabaseHelper {
+  DatabaseHelper._();
+
+  static final DatabaseHelper instance = DatabaseHelper._();
+
+  static const String _settingsTable = 'settings';
+  static const String _receiptsTable = 'receipts';
+
+  Database? _database;
+
+  Future<Database> get database async {
+    if (_database != null) return _database!;
+
+    final dbPath = await getDatabasesPath();
+    final path = p.join(dbPath, 'struk_bensin_eceran.db');
+    _database = await openDatabase(
+      path,
+      version: 1,
+      onCreate: _onCreate,
+    );
+    return _database!;
+  }
+
+  Future<void> _onCreate(Database db, int version) async {
+    await db.execute('''
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        receipt_no TEXT NOT NULL UNIQUE,
+        store_name TEXT NOT NULL,
+        store_address TEXT NOT NULL,
+        store_phone TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        pump_no TEXT NOT NULL,
+        grade TEXT NOT NULL,
+        volume REAL NOT NULL,
+        unit_price INTEGER NOT NULL,
+        amount INTEGER NOT NULL,
+        vehicle_no TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute(
+      'CREATE INDEX idx_receipts_created_at ON receipts (created_at DESC)',
+    );
+  }
+
+  Future<AppSettings> readSettings() async {
+    final db = await database;
+    final rows = await db.query(_settingsTable);
+    final values = <String, String>{
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+    final merged = <String, String>{
+      ...const AppSettings().toMap(),
+      ...values,
+    };
+    return AppSettings.fromMap(merged);
+  }
+
+  Future<void> writeSettings(AppSettings settings) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final entry in settings.toMap().entries) {
+      batch.insert(
+        _settingsTable,
+        {'key': entry.key, 'value': entry.value},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<String> lastReceiptNumber() async {
+    final db = await database;
+    final rows = await db.query(
+      _settingsTable,
+      where: 'key = ?',
+      whereArgs: ['last_receipt_no'],
+      limit: 1,
+    );
+    if (rows.isEmpty) return '000000';
+    return rows.first['value'] as String? ?? '000000';
+  }
+
+  Future<void> insertReceipt(Receipt receipt) async {
+    final db = await database;
+    await db.insert(
+      _receiptsTable,
+      receipt.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.abort,
+    );
+
+    final batch = db.batch();
+    batch.insert(
+      _settingsTable,
+      {'key': 'last_receipt_no', 'value': receipt.receiptNo},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+    await batch.commit(noResult: true);
+  }
+
+  Future<List<Receipt>> fetchReceipts() async {
+    final db = await database;
+    final rows = await db.query(_receiptsTable, orderBy: 'id DESC');
+    return rows.map(Receipt.fromMap).toList();
+  }
+
+  Future<Receipt?> fetchReceipt(int id) async {
+    final db = await database;
+    final rows = await db.query(
+      _receiptsTable,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return Receipt.fromMap(rows.first);
+  }
+
+  Future<void> deleteReceipt(int id) async {
+    final db = await database;
+    await db.delete(_receiptsTable, where: 'id = ?', whereArgs: [id]);
+  }
+}

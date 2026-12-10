@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+
+import '../data/database_helper.dart';
+import '../models/receipt.dart';
+import '../services/receipt_builder.dart';
+import '../services/thermal_printer.dart';
+import '../utils/format.dart';
+
+class HistoryScreen extends StatefulWidget {
+  const HistoryScreen({super.key});
+
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  late Future<List<Receipt>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = DatabaseHelper.instance.fetchReceipts();
+  }
+
+  Future<void> _refresh() async {
+    final future = DatabaseHelper.instance.fetchReceipts();
+    setState(() {
+      _future = future;
+    });
+    await future;
+  }
+
+  Future<void> _reprint(Receipt receipt) async {
+    final settings = await DatabaseHelper.instance.readSettings();
+    if (!mounted) return;
+
+    if (settings.printerIp.trim().isEmpty) {
+      _showMessage('IP printer belum diisi. Silakan buka Pengaturan.', error: true);
+      return;
+    }
+
+    final bytes = await ReceiptBuilder.build(receipt);
+    final result = await ThermalPrinter.printBytes(
+      bytes,
+      settings.printerIp,
+      settings.printerPort,
+    );
+    if (!mounted) return;
+    _showMessage(result.message, error: !result.success);
+  }
+
+  Future<void> _delete(Receipt receipt) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus transaksi?'),
+        content: Text('Receipt No. ${receipt.receiptNo} akan dihapus dari riwayat.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    if (receipt.id == null) return;
+
+    await DatabaseHelper.instance.deleteReceipt(receipt.id);
+    if (!mounted) return;
+
+    _showMessage('Transaksi dihapus.');
+    await _refresh();
+  }
+
+  void _showMessage(String message, {bool error = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Riwayat Transaksi')),
+      body: FutureBuilder<List<Receipt>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Riwayat gagal dimuat.'),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: () => _refresh(),
+                      child: const Text('Coba lagi'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final receipts = snapshot.data ?? const <Receipt>[];
+          if (receipts.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.receipt_long, size: 64),
+                    const SizedBox(height: 12),
+                    const Text('Belum ada transaksi.'),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Transaksi yang dicetak akan tersimpan di sini.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.separated(
+              itemCount: receipts.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final receipt = receipts[index];
+                return ListTile(
+                  title: Text(
+                    '${receipt.receiptNo} · ${receipt.formattedCreatedAt}',
+                  ),
+                  subtitle: Text(
+                    '${receipt.storeName}\n'
+                    '${receipt.grade} · ${formatVolume(receipt.volume)} L · '
+                    '${formatRupiah(receipt.amount)}'
+                    '${receipt.vehicleNo.trim().isEmpty ? '' : ' · ${receipt.vehicleDisplay}'}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        onPressed: () => _reprint(receipt),
+                        tooltip: 'Cetak ulang',
+                        icon: const Icon(Icons.print),
+                      ),
+                      IconButton(
+                        onPressed: () => _delete(receipt),
+                        tooltip: 'Hapus',
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

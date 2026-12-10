@@ -1,0 +1,287 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../data/database_helper.dart';
+import '../models/app_settings.dart';
+import '../models/receipt.dart';
+import '../services/receipt_builder.dart';
+import '../services/thermal_printer.dart';
+import '../utils/format.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final DatabaseHelper _db = DatabaseHelper.instance;
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
+  final TextEditingController _storeNameController = TextEditingController();
+  final TextEditingController _storeAddressController = TextEditingController();
+  final TextEditingController _storePhoneController = TextEditingController();
+  final TextEditingController _ipController = TextEditingController();
+  final TextEditingController _portController = TextEditingController(text: '9100');
+
+  bool _ready = false;
+  bool _saving = false;
+  String _lastReceiptNo = '000000';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _storeNameController.dispose();
+    _storeAddressController.dispose();
+    _storePhoneController.dispose();
+    _ipController.dispose();
+    _portController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final settings = await _db.readSettings();
+    final last = await _db.lastReceiptNumber();
+    if (!mounted) return;
+    setState(() {
+      _storeNameController.text = settings.storeName;
+      _storeAddressController.text = settings.storeAddress;
+      _storePhoneController.text = settings.storePhone;
+      _ipController.text = settings.printerIp;
+      _portController.text = settings.printerPort.toString();
+      _lastReceiptNo = last;
+      _ready = true;
+    });
+  }
+
+  Future<void> _save() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final port = int.tryParse(_portController.text) ?? 9100;
+    if (port < 1 || port > 65535) {
+      _showMessage('Port printer harus antara 1 dan 65535.', error: true);
+      return;
+    }
+
+    final settings = AppSettings(
+      storeName: _storeNameController.text.trim(),
+      storeAddress: _storeAddressController.text.trim(),
+      storePhone: _storePhoneController.text.trim(),
+      printerIp: _ipController.text.trim(),
+      printerPort: port,
+    );
+
+    setState(() => _saving = true);
+    try {
+      await _db.writeSettings(settings);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal menyimpan pengaturan: $error', error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _printExample() async {
+    final settings = await _db.readSettings();
+    if (!mounted) return;
+
+    final receipt = Receipt(
+      receiptNo: '020123',
+      storeName: settings.storeName,
+      storeAddress: settings.storeAddress,
+      storePhone: settings.storePhone,
+      createdAt: DateTime.now(),
+      pumpNo: '01',
+      grade: 'PERTALITE',
+      volume: calculateVolume(amount: 200000, unitPrice: 13000),
+      unitPrice: 13000,
+      amount: 200000,
+      vehicleNo: '',
+    );
+
+    final bytes = await ReceiptBuilder.build(receipt);
+    final result = await ThermalPrinter.printBytes(
+      bytes,
+      settings.printerIp,
+      settings.printerPort,
+    );
+    if (!mounted) return;
+    _showMessage(result.message, error: !result.success);
+  }
+
+  void _showMessage(String message, {bool error = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
+  Widget _section({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon),
+                  const SizedBox(width: 8),
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...children,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Pengaturan')),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _section(
+              title: 'Header Toko',
+              icon: Icons.store,
+              children: [
+                TextFormField(
+                  controller: _storeNameController,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Toko',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Nama toko wajib diisi';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _storeAddressController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Alamat',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _storePhoneController,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'No Telepon',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: 'Printer Thermal WiFi',
+              icon: Icons.print,
+              children: [
+                TextFormField(
+                  controller: _ipController,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'IP Printer',
+                    hintText: '192.168.1.100',
+                    border: OutlineInputBorder(),
+                    helperText: 'Printer menerima ESC/POS melalui TCP port 9100.',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _portController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(
+                    labelText: 'Port',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+            _section(
+              title: 'Nomor Receipt',
+              icon: Icons.sort,
+              children: [
+                Text(
+                  'Nomor urut terakhir: $_lastReceiptNo',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Nomor berikutnya akan diisi otomatis setelah transaksi '
+                  'disimpan. Nomor dapat diubah manual di formulir.',
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 52,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Simpan Pengaturan'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _saving ? null : _printExample,
+              icon: const Icon(Icons.print),
+              label: const Text('Cetak contoh struk'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Contoh: Volume 15,38 L · Unit Price Rp 13.000 · '
+              'Amount Rp 200.000.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
