@@ -96,5 +96,5 @@ test/
   receipt_no_test.dart
   receipt_text_test.dart
 .github/workflows/build.yml
-android/          (suntikan Android project Flutter; biasanya dibuat oleh flutter create)
+android/          (project Android Flutter)
 ```
